@@ -1,4 +1,3 @@
-
 from models.data import CaloriesResponse
 
 

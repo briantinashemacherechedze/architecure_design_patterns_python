@@ -1,30 +1,28 @@
-
 from dataclasses import asdict
 
+from models.const import WEEKLY_GOAL
 from models.data import (
-    LogRequest,
+    ActivityLogged,
+    ActivityRecord,
     ActivityRequest,
-    PeriodRequest,
-    UserRequest,
-    LogResponse,
     ActivityResponse,
     CaloriesLog,
-    UserProfileResponse,
-    TargetsResponse,
-    RequestStatsResponse,
     ErrorResponse,
+    LogRequest,
+    LogResponse,
     LogRow,
-    ActivityRecord,
-    UserRecord,
-    ActivityLogged,
-    WeeklyGoalReached,
     MacrosQuery,
+    PeriodRequest,
+    RequestStatsResponse,
+    TargetsResponse,
+    UserProfileResponse,
+    UserRecord,
+    UserRequest,
+    WeeklyGoalReached,
 )
 
-from models.const import WEEKLY_GOAL
-
-
 # Request factories
+
 
 def create_log_request(data):
     return LogRequest(**data)
@@ -43,6 +41,7 @@ def create_user_request(data):
 
 
 # Record factories
+
 
 def create_log_row(activity_type, minutes, logged_at):
     return LogRow(
@@ -85,6 +84,7 @@ def create_user_records(data):
 
 # Notice factories
 
+
 def create_activity_logged(activity_type, minutes, calories, at):
     return ActivityLogged(
         event="activity_logged",
@@ -105,6 +105,7 @@ def create_weekly_goal_reached(calories, at):
 
 
 # Response factories
+
 
 def create_log_response(
     activity_type,
@@ -194,6 +195,7 @@ def create_error(error):
 
 # Macros API query factory
 
+
 def create_macros_query(
     age,
     gender,
@@ -214,11 +216,13 @@ def create_macros_query(
 
 # Calories calculation
 
+
 def burned_calories(calories_per_60_min, minutes):
     return int(round(calories_per_60_min * minutes / 60))
 
 
 # Convert records to dictionaries when saving JSON
+
 
 def records_to_dict(records):
     return [asdict(record) for record in records]

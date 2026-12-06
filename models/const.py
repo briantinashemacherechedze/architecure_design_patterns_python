@@ -1,4 +1,3 @@
-
 from models.enums import ActivityLevel, Gender
 
 WEEKLY_GOAL = 500
@@ -67,4 +66,3 @@ ACTIVITY_FOR_API = {
     ActivityLevel.ACTIVE: "very_active",
     ActivityLevel.VERY_ACTIVE: "extra_active",
 }
-
