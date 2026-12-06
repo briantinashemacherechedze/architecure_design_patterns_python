@@ -5,6 +5,7 @@ import urllib.request
 from datetime import datetime, timedelta
 
 from flask import Flask, jsonify, request
+from decorators.request_log import REQUESTS, request_log
 
 from models.data import *
 from models.enums import ActivityLevel, Gender, Period
@@ -22,16 +23,16 @@ from builders.calories_response import CaloriesResponseBuilder
 
 app = Flask(__name__)
 
-REQUESTS = {
-    "count": 0,
-    "last_path": None,
-    "last_seconds": None,
-}
-
 
 def error_response(message, status):
     response = create_error(message)
     return jsonify(records_to_dict([response])[0]), status
+
+
+@app.route("/log", methods=["POST"])
+@request_log
+def log_activity():
+    return _log_activity()
 
 
 def _log_activity():
@@ -169,164 +170,74 @@ def _log_activity():
     return jsonify(records_to_dict([response])[0]), 201
 
 
-@app.route("/log", methods=["POST"])
-def log_activity():
-    started = datetime.now()
-    REQUESTS["count"] += 1
-    REQUESTS["last_path"] = request.path
-
-    try:
-        return _log_activity()
-    finally:
-        REQUESTS["last_seconds"] = (
-            datetime.now() - started
-        ).total_seconds()
-        print(
-            "request",
-            REQUESTS["count"],
-            request.path,
-            REQUESTS["last_seconds"],
-        )
-
-
 @app.route("/log/undo", methods=["POST"])
+@request_log
 def undo_log():
-    started = datetime.now()
-    REQUESTS["count"] += 1
-    REQUESTS["last_path"] = request.path
+    print("undo last log")
 
     try:
-        print("undo last log")
+        with open("data/logs.json", "r") as file:
+            logs = json.load(file)
+    except Exception as err:
+        print("could not read logs", err)
+        logs = []
 
-        try:
-            with open("data/logs.json", "r") as file:
-                logs = json.load(file)
-        except Exception as err:
-            print("could not read logs", err)
-            logs = []
+    if len(logs) == 0:
+        return error_response("nothing to undo", 400)
 
-        if len(logs) == 0:
-            return error_response("nothing to undo", 400)
+    removed = logs.pop()
 
-        removed = logs.pop()
+    with open("data/logs.json", "w") as file:
+        json.dump(logs, file, indent=2)
 
-        with open("data/logs.json", "w") as file:
-            json.dump(logs, file, indent=2)
-
-        print("undid", removed)
-        return jsonify(removed), 200
-
-    finally:
-        REQUESTS["last_seconds"] = (
-            datetime.now() - started
-        ).total_seconds()
-        print(
-            "request",
-            REQUESTS["count"],
-            request.path,
-            REQUESTS["last_seconds"],
-        )
+    print("undid", removed)
+    return jsonify(removed), 200
 
 
 @app.route("/notices", methods=["GET"])
+@request_log
 def list_notices():
-    started = datetime.now()
-    REQUESTS["count"] += 1
-    REQUESTS["last_path"] = request.path
+    print("got a notices request")
 
     try:
-        print("got a notices request")
+        with open("data/notices.json", "r") as file:
+            notices = create_notice_records(json.load(file))
+    except Exception as err:
+        print("could not read notices", err)
+        notices = []
 
-        try:
-            with open("data/notices.json", "r") as file:
-                notices = create_notice_records(json.load(file))
-        except Exception as err:
-            print("could not read notices", err)
-            notices = []
-
-        return jsonify(records_to_dict(notices))
-
-    finally:
-        REQUESTS["last_seconds"] = (
-            datetime.now() - started
-        ).total_seconds()
-        print(
-            "request",
-            REQUESTS["count"],
-            request.path,
-            REQUESTS["last_seconds"],
-        )
+    return jsonify(records_to_dict(notices))
 
 
 @app.route("/stats", methods=["GET"])
+@request_log
 def stats():
-    started = datetime.now()
-    REQUESTS["count"] += 1
-    REQUESTS["last_path"] = request.path
+    print("got a stats request")
 
-    try:
-        print("got a stats request")
-
-        response = create_request_stats_response(REQUESTS)
-        return jsonify(records_to_dict([response])[0])
-
-    finally:
-        REQUESTS["last_seconds"] = (
-            datetime.now() - started
-        ).total_seconds()
-        print(
-            "request",
-            REQUESTS["count"],
-            request.path,
-            REQUESTS["last_seconds"],
-        )
+    return jsonify(
+        {
+            "count": REQUESTS.count,
+            "last_path": REQUESTS.last_path,
+            "last_seconds": REQUESTS.last_seconds,
+        }
+    )
 
 
 @app.route("/activities", methods=["GET"])
+@request_log
 def list_activities():
-    started = datetime.now()
-    REQUESTS["count"] += 1
-    REQUESTS["last_path"] = request.path
+    print("got an activities list request")
 
-    try:
-        print("got an activities list request")
+    with open("data/activities.json", "r") as file:
+        activities = create_activity_records(json.load(file))
 
-        with open("data/activities.json", "r") as file:
-            activities = create_activity_records(json.load(file))
-
-        return jsonify(records_to_dict(activities))
-
-    finally:
-        REQUESTS["last_seconds"] = (
-            datetime.now() - started
-        ).total_seconds()
-        print(
-            "request",
-            REQUESTS["count"],
-            request.path,
-            REQUESTS["last_seconds"],
-        )
+    return jsonify(records_to_dict(activities))
 
 
 @app.route("/activities", methods=["POST"])
+@request_log
 def add_activity():
-    started = datetime.now()
-    REQUESTS["count"] += 1
-    REQUESTS["last_path"] = request.path
-
-    try:
-        return _add_activity()
-
-    finally:
-        REQUESTS["last_seconds"] = (
-            datetime.now() - started
-        ).total_seconds()
-        print(
-            "request",
-            REQUESTS["count"],
-            request.path,
-            REQUESTS["last_seconds"],
-        )
+    return _add_activity()
 
 
 def _add_activity():
@@ -402,24 +313,9 @@ def _add_activity():
 
 
 @app.route("/calories", methods=["GET"])
+@request_log
 def calories():
-    started = datetime.now()
-    REQUESTS["count"] += 1
-    REQUESTS["last_path"] = request.path
-
-    try:
-        return _calories()
-
-    finally:
-        REQUESTS["last_seconds"] = (
-            datetime.now() - started
-        ).total_seconds()
-        print(
-            "request",
-            REQUESTS["count"],
-            request.path,
-            REQUESTS["last_seconds"],
-        )
+    return _calories()
 
 
 def _calories():
@@ -500,24 +396,9 @@ def _calories():
 
 
 @app.route("/user", methods=["POST"])
+@request_log
 def save_user():
-    started = datetime.now()
-    REQUESTS["count"] += 1
-    REQUESTS["last_path"] = request.path
-
-    try:
-        return _save_user()
-
-    finally:
-        REQUESTS["last_seconds"] = (
-            datetime.now() - started
-        ).total_seconds()
-        print(
-            "request",
-            REQUESTS["count"],
-            request.path,
-            REQUESTS["last_seconds"],
-        )
+    return _save_user()
 
 
 def _save_user():
@@ -610,24 +491,9 @@ def _save_user():
 
 
 @app.route("/targets", methods=["GET"])
+@request_log
 def daily_targets():
-    started = datetime.now()
-    REQUESTS["count"] += 1
-    REQUESTS["last_path"] = request.path
-
-    try:
-        return _daily_targets()
-
-    finally:
-        REQUESTS["last_seconds"] = (
-            datetime.now() - started
-        ).total_seconds()
-        print(
-            "request",
-            REQUESTS["count"],
-            request.path,
-            REQUESTS["last_seconds"],
-        )
+    return _daily_targets()
 
 
 def _daily_targets():
