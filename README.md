@@ -26,59 +26,52 @@ graph TB
     client[HTTP client]
 
     subgraph Handlers
-        getAct[GET activities]
-        postAct[POST activities]
-        postLog[POST log]
-        undo[POST undo]
-        getNotes[GET notices]
-        getCal[GET calories]
-        postUser[POST user]
-        stats[GET stats]
-        targets[GET targets]
+        routes[Flask route handlers]
     end
 
-    client --> Handlers
+    subgraph Facade
+        facade[DataTargetFacade]
+    end
 
-    subgraph Models
-        data[models/data.py]
+    subgraph Adapters
+        database[DatabaseAdapter]
+        macros[MacrosAdapter]
+    end
+
+    subgraph Storage
+        activities[activities.json]
+        logs[logs.json]
+        notices[notices.json]
+        user[user.json]
+    end
+
+    subgraph External Service
+        api[Macros API]
+    end
+
+    subgraph Supporting Components
+        factory[factories/records.py]
+        models[models/data.py]
         enums[models/enums.py]
         constants[models/const.py]
-    end
-
-    subgraph Factories
-        factory[factories/records.py]
-    end
-
-    subgraph Builders
         builder[builders/calories_response.py]
     end
 
-    Handlers --> factory
-    factory --> data
-    Handlers --> data
-    data --> enums
-    targets --> constants
-    getCal --> builder
-    builder --> data
-
-    getAct -->|reads| a1[activities.json]
-    postAct -->|writes| a2[activities.json]
-    postLog -->|reads| a3[activities.json]
-    postLog -->|writes| logs1[logs.json]
-    postLog -->|writes| notes1[notices.json]
-    undo -->|writes| logs2[logs.json]
-    getNotes -->|reads| notes2[notices.json]
-    getCal -->|reads| logs3[logs.json]
-    getCal -->|reads| a4[activities.json]
-    postUser -->|writes| user1[user.json]
-    stats -->|reads| requests[REQUESTS]
-    targets -->|reads| user2[user.json]
-    targets -->|reads| logs4[logs.json]
-    targets -->|reads| a5[activities.json]
-    targets --> bands[LIFESTYLE_ACTIVITY]
-    bands --> names[ACTIVITY_FOR_API]
-    names -->|calls| macros[Macros API]
-    Handlers -->|updates| requests
+    client --> routes
+    routes --> facade
+    facade --> database
+    facade --> macros
+    database --> activities
+    database --> logs
+    database --> notices
+    database --> user
+    macros -->|HTTP request| api
+    database --> factory
+    factory --> models
+    models --> enums
+    facade --> constants
+    routes --> builder
+    builder --> models
 
 ```
 
