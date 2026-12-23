@@ -21,12 +21,23 @@ Together, this is a small activity log that connects what you did with what you 
 This is the as-is picture. Update it when a refactor moves a responsibility out of `app.py`.
 
 ```mermaid
-
 graph TB
     client[HTTP client]
 
-    subgraph Handlers
+    subgraph Request_Handling
+        request_log[decorators/request_log.py]
         routes[Flask route handlers]
+        requests[Requests singleton]
+    end
+
+    subgraph Business_Rules
+        service[BusinessRulesService]
+        day[DayPeriodStrategy]
+        week[WeekPeriodStrategy]
+        month[MonthPeriodStrategy]
+        log_command[LogSessionCommand]
+        undo_command[UndoLogCommand]
+        lifestyle[LIFESTYLE_ACTIVITY]
     end
 
     subgraph Facade
@@ -45,11 +56,11 @@ graph TB
         user[user.json]
     end
 
-    subgraph External Service
+    subgraph External_Service
         api[Macros API]
     end
 
-    subgraph Supporting Components
+    subgraph Supporting_Components
         factory[factories/records.py]
         models[models/data.py]
         enums[models/enums.py]
@@ -57,19 +68,35 @@ graph TB
         builder[builders/calories_response.py]
     end
 
-    client --> routes
+    client --> request_log
+    request_log --> routes
+    request_log --> requests
+    routes --> requests
+
+    routes --> service
     routes --> facade
+    service --> day
+    service --> week
+    service --> month
+    service --> log_command
+    service --> undo_command
+    service --> lifestyle
+
     facade --> database
     facade --> macros
+
     database --> activities
     database --> logs
     database --> notices
     database --> user
     macros -->|HTTP request| api
+
     database --> factory
+    routes --> factory
     factory --> models
     models --> enums
     facade --> constants
+    service --> constants
     routes --> builder
     builder --> models
 
