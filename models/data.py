@@ -153,3 +153,24 @@ class MacrosQuery:
     height_cm: float
     activity: str
     goal: str
+
+
+@dataclass
+class PeriodWindow:
+    period: str
+    start: Any
+    end: Any
+
+
+@dataclass
+class LoggedSession:
+    entry: LogRow
+    calories: int
+    week_total: int
+    logs: list[LogRow]
+    notices: list[Any]
+
+
+@dataclass
+class UndoneLog:
+    entry: LogRow
