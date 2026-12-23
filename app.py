@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from flask import Flask, jsonify, request
 
 from models.data import *
-from models.enums import Gender, Period
+from models.enums import ActivityLevel, Gender, Period
 from models.const import WEEKLY_GOAL
 from factories.records import *
 from builders.calories_response import CaloriesResponseBuilder
@@ -13,10 +13,13 @@ from facades.data_target import (
     DataTargetFacadeError,
 )
 
+from rules.business_rules import BusinessRulesService
+
 
 app = Flask(__name__)
 
 data_target_facade = DataTargetFacade()
+business_rules = BusinessRulesService()
 
 REQUESTS = {
     "count": 0,
@@ -183,15 +186,15 @@ def undo_log():
 
         logs = data_target_facade.get_logs()
 
-        if len(logs) == 0:
-            return error_response("nothing to undo", 400)
+        result = business_rules.undo_last(logs)
 
-        removed = logs.pop()
+        if result is None:
+            return error_response("nothing to undo", 400)
 
         data_target_facade.save_logs(logs)
 
-        print("undid", removed)
-        return jsonify(records_to_dict([removed])[0]), 200
+        print("undid", result.entry)
+        return jsonify(records_to_dict([result.entry])[0]), 200
 
     finally:
         REQUESTS["last_seconds"] = (
@@ -203,6 +206,7 @@ def undo_log():
             request.path,
             REQUESTS["last_seconds"],
         )
+
 
 
 @app.route("/notices", methods=["GET"])
@@ -395,65 +399,27 @@ def _calories():
     print("got a calories request", request.args)
 
     period = request.args.get("period")
+    period_window = business_rules.resolve_period_window(period)
 
-    try:
-        period_request = create_period_request(period)
-        selected_period = Period(period_request.period)
-    except (ValueError, TypeError):
+    if period_window is None:
         return error_response(
             "period must be day, week or month",
             400,
         )
 
-    now = datetime.now()
-
-    if selected_period == Period.DAY:
-        start = now - timedelta(days=1)
-    elif selected_period == Period.WEEK:
-        start = now - timedelta(days=7)
-    else:
-        start = now - timedelta(days=30)
-
     logs = data_target_facade.get_logs()
     activities = data_target_facade.get_activities()
 
-    matched = []
-    total = 0
+    total, matched = business_rules.sum_burned_calories(
+        activities,
+        logs,
+        period_window.start,
+        period_window.end,
+        announce_unknown=True,
+    )
 
-    for item in logs:
-        when = datetime.strptime(
-            item.logged_at,
-            "%Y-%m-%dT%H:%M:%S",
-        )
-
-        if when < start or when > now:
-            continue
-
-        per_hour = None
-
-        for activity in activities:
-            if activity.name == item.type:
-                per_hour = activity.calories_per_60_min
-                break
-
-        if per_hour is None:
-            print("skipping unknown activity", item.type)
-            continue
-
-        burned = burned_calories(per_hour, float(item.minutes))
-        total += burned
-
-        matched.append(
-            create_calories_log(
-                item.type,
-                item.minutes,
-                item.logged_at,
-                burned,
-            )
-        )
-
-    builder = CaloriesResponseBuilder(period_request.period)
-    builder.set_window(start, now)
+    builder = CaloriesResponseBuilder(period_window.period)
+    builder.set_window(period_window.start, period_window.end)
     builder.add_totals(total)
     builder.add_logs(matched)
 
@@ -578,14 +544,85 @@ def daily_targets():
     try:
         print("got a targets request", request.args)
 
-        try:
-            response = data_target_facade.get_daily_targets(
-                request.args.get("period")
-            )
-            return jsonify(records_to_dict([response])[0])
+        period_window = business_rules.resolve_period_window(
+            request.args.get("period")
+        )
 
-        except DataTargetFacadeError as error:
-            return error_response(str(error), error.status_code)
+        if period_window is None:
+            return error_response(
+                "period must be day, week or month",
+                400,
+            )
+
+        user = data_target_facade.get_user()
+
+        if user is None:
+            return error_response("user is not saved", 400)
+
+        try:
+            gender = Gender(user.gender)
+        except (ValueError, TypeError):
+            return error_response(
+                "saved user gender is not supported",
+                400,
+            )
+
+        logs = data_target_facade.get_logs()
+        activities = data_target_facade.get_activities()
+
+        total, _ = business_rules.sum_burned_calories(
+            activities,
+            logs,
+            period_window.start,
+            period_window.end,
+            announce_unknown=True,
+        )
+
+        weekly_calories = business_rules.scale_weekly_calories(
+            period_window.period,
+            total,
+        )
+
+        level = business_rules.choose_lifestyle(
+            weekly_calories,
+            gender,
+        )
+
+        try:
+            payload = data_target_facade.get_targets(
+                user.age,
+                user.gender,
+                user.weight_kg,
+                user.height_cm,
+                level,
+                user.goal,
+            )
+        except Exception:
+            return error_response(
+                "could not load daily targets",
+                502,
+            )
+
+        activity = {
+            ActivityLevel.NOT_ACTIVE: "sedentary",
+            ActivityLevel.LITTLE_ACTIVITY: "lightly_active",
+            ActivityLevel.MODERATE: "moderately_active",
+            ActivityLevel.ACTIVE: "very_active",
+            ActivityLevel.VERY_ACTIVE: "extra_active",
+        }[level]
+
+        response = create_targets_response(
+            period_window.period,
+            total,
+            weekly_calories,
+            level.value.replace("_", " "),
+            activity,
+            payload.get("daily_targets"),
+            payload.get("bmr"),
+            payload.get("tdee"),
+        )
+
+        return jsonify(records_to_dict([response])[0])
 
     finally:
         REQUESTS["last_seconds"] = (
